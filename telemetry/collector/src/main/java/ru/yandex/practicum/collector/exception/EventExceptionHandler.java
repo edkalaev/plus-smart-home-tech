@@ -10,6 +10,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class EventExceptionHandler {
 
+    @ExceptionHandler(DuplicateScenarioException.class)
+    public ResponseEntity<Void> handleDuplicateScenario() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).build();
+    }
+
     @ExceptionHandler(RetriableException.class)
     public ResponseEntity<Void> handleRetriableException() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();

@@ -62,6 +62,13 @@ class CollectorIntegrationTest {
              "hubId":"hub-2","timestamp":"2024-08-06T15:11:24.157Z"}
             """;
 
+    private static final String ADD_SCENARIO = """
+            {"type":"SCENARIO_ADDED","hubId":"%s","name":"%s","conditions":[],"actions":[]}
+            """;
+    private static final String REMOVE_SCENARIO = """
+            {"type":"SCENARIO_REMOVED","hubId":"%s","name":"%s"}
+            """;
+
     @TestConfiguration
     static class ProducerConfig {
         @Bean
@@ -186,8 +193,75 @@ class CollectorIntegrationTest {
     }
 
     @Test
+    void rejectsDuplicatesUntilRemovalIsAcknowledged() throws Exception {
+        String add = ADD_SCENARIO.formatted("hub-cycle", "Night");
+        MvcResult first = start(HUBS, add, 1);
+        expectConflict(add, 1);
+        acknowledge(first, 1);
+        expectConflict(add, 1);
+
+        MvcResult removal = start(HUBS, REMOVE_SCENARIO.formatted("hub-cycle", "Night"), 2);
+        expectConflict(add, 2);
+        acknowledge(removal, 2);
+        acknowledge(start(HUBS, add, 3), 3);
+    }
+
+    @Test
+    void tracksExactNamesIndependentlyPerHub() throws Exception {
+        String first = ADD_SCENARIO.formatted("hub-first", "Night");
+        String second = ADD_SCENARIO.formatted("hub-second", "Night");
+        String lowerCase = ADD_SCENARIO.formatted("hub-first", "night");
+        acknowledge(start(HUBS, first, 1), 1);
+        acknowledge(start(HUBS, second, 2), 2);
+        acknowledge(start(HUBS, lowerCase, 3), 3);
+        acknowledge(start(HUBS, ADD_SCENARIO.formatted("hub-first", "Night "), 4), 4);
+
+        acknowledge(start(HUBS, REMOVE_SCENARIO.formatted("hub-first", "Night"), 5), 5);
+        expectConflict(second, 5);
+        expectConflict(lowerCase, 5);
+        acknowledge(start(HUBS, first, 6), 6);
+    }
+
+    @Test
+    void rollsBackFailedAdditionAndKeepsScenarioOnFailedRemoval() throws Exception {
+        String add = ADD_SCENARIO.formatted("hub-failure", "Night");
+        failWithTimeout(start(HUBS, add, 1));
+        acknowledge(start(HUBS, add, 2), 2);
+        failWithTimeout(start(HUBS, REMOVE_SCENARIO.formatted("hub-failure", "Night"), 3));
+        expectConflict(add, 3);
+    }
+
+    @Test
+    void sendsQueuedRemovalEvenWhenAdditionFails() throws Exception {
+        String add = ADD_SCENARIO.formatted("hub-overlap", "Night");
+        String remove = REMOVE_SCENARIO.formatted("hub-overlap", "Night");
+        MvcResult first = start(HUBS, add, 1);
+        MvcResult removal = start(HUBS, remove, 1);
+
+        failWithTimeout(first);
+        assertThat(producer.history()).hasSize(2);
+        HubEventAvro event = (HubEventAvro) producer.history().get(1).value();
+        assertThat(event.getPayload()).isEqualTo(new ScenarioRemovedEventAvro("Night"));
+        MvcResult retry = start(HUBS, add, 3);
+        acknowledge(removal, 3);
+        expectConflict(add, 3);
+        acknowledge(retry, 3);
+        expectConflict(add, 3);
+    }
+
+    private void expectConflict(String json, int count) throws Exception {
+        mockMvc.perform(post(HUBS).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(""));
+        assertThat(producer.history()).hasSize(count);
+    }
+
+    @Test
     void returns503OnKafkaTimeout() throws Exception {
-        MvcResult result = start(SENSORS, SWITCH, 1);
+        failWithTimeout(start(SENSORS, SWITCH, 1));
+    }
+
+    private void failWithTimeout(MvcResult result) throws Exception {
         TimeoutException failure = new TimeoutException("Kafka unavailable");
         assertThat(producer.errorNext(failure)).isTrue();
         assertThat(result.getAsyncResult(0)).isSameAs(failure);

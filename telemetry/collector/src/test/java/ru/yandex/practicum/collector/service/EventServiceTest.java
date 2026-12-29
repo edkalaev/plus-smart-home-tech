@@ -7,19 +7,26 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import ru.yandex.practicum.collector.exception.DuplicateScenarioException;
 import ru.yandex.practicum.collector.kafka.KafkaEventProducer;
 import ru.yandex.practicum.collector.mapper.HubEventMapper;
 import ru.yandex.practicum.collector.mapper.SensorEventMapper;
 import ru.yandex.practicum.collector.model.hub.DeviceRemovedEvent;
+import ru.yandex.practicum.collector.model.hub.ScenarioAddedEvent;
+import ru.yandex.practicum.collector.model.hub.ScenarioRemovedEvent;
 import ru.yandex.practicum.collector.model.sensor.SwitchSensorEvent;
 import ru.yandex.practicum.kafka.telemetry.event.HubEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.SensorEventAvro;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -119,5 +126,85 @@ class EventServiceTest {
 
         assertThatThrownBy(() -> service.collectHubEvent(hub)).isSameAs(failure);
         verifyNoInteractions(producer);
+    }
+
+    @Test
+    void onlyOneConcurrentAdditionReachesProducer() {
+        ScenarioAddedEvent add = addition();
+        HubEventAvro avro = new HubEventAvro();
+        CompletableFuture<RecordMetadata> send = new CompletableFuture<>();
+        when(hubMapper.toAvro(add)).thenReturn(avro);
+        when(producer.sendHubEvent(avro)).thenReturn(send);
+
+        CyclicBarrier start = new CyclicBarrier(2);
+        var results = Stream.of(1, 2).parallel().map(i -> {
+            try {
+                start.await(5, TimeUnit.SECONDS);
+                assertThat(service.collectHubEvent(add)).isNotDone();
+                return true;
+            } catch (DuplicateScenarioException e) {
+                return false;
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        }).toList();
+
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+        verify(producer).sendHubEvent(avro);
+        send.complete(metadata);
+    }
+
+    @Test
+    void retriesAfterSynchronousMapperAndProducerFailures() {
+        ScenarioAddedEvent add = addition();
+        HubEventAvro avro = new HubEventAvro();
+        IllegalArgumentException mappingFailure = new IllegalArgumentException();
+        TimeoutException sendFailure = new TimeoutException("timeout");
+        when(hubMapper.toAvro(add)).thenThrow(mappingFailure).thenReturn(avro);
+        when(producer.sendHubEvent(avro)).thenThrow(sendFailure).thenReturn(CompletableFuture.completedFuture(metadata));
+
+        assertThatThrownBy(() -> service.collectHubEvent(add)).isSameAs(mappingFailure);
+        verifyNoInteractions(producer);
+        assertThatThrownBy(() -> service.collectHubEvent(add)).isSameAs(sendFailure);
+        assertThat(service.collectHubEvent(add)).isCompletedWithValue(null);
+    }
+
+    @Test
+    void removalWaitsForPendingAdditionAndLateRemovalCannotClearNewAddition() {
+        ScenarioAddedEvent add = addition();
+        ScenarioRemovedEvent remove = new ScenarioRemovedEvent();
+        remove.setHubId(add.getHubId());
+        remove.setName(add.getName());
+        HubEventAvro added = new HubEventAvro();
+        HubEventAvro removed = new HubEventAvro();
+        CompletableFuture<RecordMetadata> adding = new CompletableFuture<>();
+        CompletableFuture<RecordMetadata> removing = new CompletableFuture<>();
+        CompletableFuture<RecordMetadata> lateRemoval = new CompletableFuture<>();
+        when(hubMapper.toAvro(add)).thenReturn(added);
+        when(hubMapper.toAvro(remove)).thenReturn(removed);
+        when(producer.sendHubEvent(same(added))).thenReturn(adding)
+                .thenReturn(CompletableFuture.completedFuture(metadata));
+        when(producer.sendHubEvent(same(removed))).thenReturn(removing).thenReturn(lateRemoval);
+
+        CompletableFuture<Void> first = service.collectHubEvent(add);
+        CompletableFuture<Void> removal = service.collectHubEvent(remove);
+        verify(producer, never()).sendHubEvent(same(removed));
+        assertThat(removal).isNotDone();
+        adding.complete(metadata);
+        assertThat(first).isCompletedWithValue(null);
+        CompletableFuture<Void> secondRemoval = service.collectHubEvent(remove);
+        removing.complete(metadata);
+        assertThat(removal).isCompletedWithValue(null);
+        assertThat(service.collectHubEvent(add)).isCompletedWithValue(null);
+        lateRemoval.complete(metadata);
+        assertThat(secondRemoval).isCompletedWithValue(null);
+        assertThatThrownBy(() -> service.collectHubEvent(add)).isInstanceOf(DuplicateScenarioException.class);
+    }
+
+    private ScenarioAddedEvent addition() {
+        ScenarioAddedEvent event = new ScenarioAddedEvent();
+        event.setHubId("hub-1");
+        event.setName("Night");
+        return event;
     }
 }
