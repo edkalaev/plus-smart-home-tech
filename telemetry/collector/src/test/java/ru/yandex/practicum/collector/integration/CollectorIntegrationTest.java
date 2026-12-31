@@ -30,10 +30,10 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import ru.yandex.practicum.collector.handler.hub.HubEventHandler;
 import ru.yandex.practicum.collector.handler.sensor.SensorEventHandler;
-import ru.yandex.practicum.collector.kafka.AvroSerializer;
 import ru.yandex.practicum.grpc.telemetry.collector.CollectorControllerGrpc;
 import ru.yandex.practicum.grpc.telemetry.event.*;
 import ru.yandex.practicum.kafka.telemetry.event.*;
+import ru.yandex.practicum.kafka.telemetry.serialization.AvroSerializer;
 
 import java.io.IOException;
 import java.time.Instant;

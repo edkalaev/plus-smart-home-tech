@@ -1,4 +1,4 @@
-package ru.yandex.practicum.collector.kafka;
+package ru.yandex.practicum.kafka.telemetry.serialization;
 
 import org.apache.avro.UnresolvedUnionException;
 import org.apache.avro.io.BinaryDecoder;
