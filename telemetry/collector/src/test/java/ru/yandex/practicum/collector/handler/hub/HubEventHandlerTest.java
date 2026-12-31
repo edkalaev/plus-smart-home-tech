@@ -13,8 +13,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ru.yandex.practicum.collector.kafka.KafkaEventProducer;
-import ru.yandex.practicum.collector.mapper.HubEventMapper;
-import ru.yandex.practicum.collector.mapper.SensorEventMapper;
 import ru.yandex.practicum.collector.service.EventService;
 import ru.yandex.practicum.grpc.telemetry.event.*;
 import ru.yandex.practicum.kafka.telemetry.event.*;
@@ -41,7 +39,7 @@ class HubEventHandlerTest {
 
     @BeforeEach
     void setUp() {
-        service = new EventService(new SensorEventMapper(), new HubEventMapper(), producer);
+        service = new EventService(producer);
     }
 
     @ParameterizedTest

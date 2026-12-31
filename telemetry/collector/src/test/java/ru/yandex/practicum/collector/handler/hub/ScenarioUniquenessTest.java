@@ -9,14 +9,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ru.yandex.practicum.collector.exception.DuplicateScenarioException;
 import ru.yandex.practicum.collector.kafka.KafkaEventProducer;
-import ru.yandex.practicum.collector.mapper.HubEventMapper;
-import ru.yandex.practicum.collector.mapper.SensorEventMapper;
-import ru.yandex.practicum.collector.model.hub.ScenarioAddedEvent;
 import ru.yandex.practicum.collector.service.EventService;
 import ru.yandex.practicum.grpc.telemetry.event.HubEventProto;
 import ru.yandex.practicum.grpc.telemetry.event.ScenarioAddedEventProto;
 import ru.yandex.practicum.grpc.telemetry.event.ScenarioRemovedEventProto;
+import ru.yandex.practicum.kafka.telemetry.event.HubEventAvro;
+import ru.yandex.practicum.kafka.telemetry.event.ScenarioAddedEventAvro;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -48,7 +48,7 @@ class ScenarioUniquenessTest {
 
     @BeforeEach
     void setUp() {
-        service = new EventService(new SensorEventMapper(), new HubEventMapper(), producer);
+        service = new EventService(producer);
         add = new ScenarioAddedEventHandler(service);
         remove = new ScenarioRemovedEventHandler(service);
     }
@@ -64,19 +64,15 @@ class ScenarioUniquenessTest {
     }
 
     @Test
-    void sharesRegistryWithRestInBothDirections() {
-        var rest = new ScenarioAddedEvent();
-        rest.setHubId("hub-1");
-        rest.setName("Night");
-        rest.setConditions(List.of());
-        rest.setActions(List.of());
+    void sharesRegistryBetweenHandlerAndService() {
+        var avro = new HubEventAvro("hub-1", Instant.EPOCH, new ScenarioAddedEventAvro("Night", List.of(), List.of()));
         when(producer.sendHubEvent(any())).thenReturn(CompletableFuture.completedFuture(metadata));
 
-        assertThat(service.collectHubEvent(rest)).isCompletedWithValue(null);
+        assertThat(service.collectHubEventAvro(avro)).isCompletedWithValue(null);
         assertDuplicate(add.handle(addition));
         assertThat(remove.handle(removal)).isCompletedWithValue(null);
         assertThat(add.handle(addition)).isCompletedWithValue(null);
-        assertThatThrownBy(() -> service.collectHubEvent(rest)).isInstanceOf(DuplicateScenarioException.class);
+        assertThatThrownBy(() -> service.collectHubEventAvro(avro)).isInstanceOf(DuplicateScenarioException.class);
         verify(producer, times(3)).sendHubEvent(any());
     }
 

@@ -4,14 +4,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import ru.yandex.practicum.collector.exception.DuplicateScenarioException;
 import ru.yandex.practicum.collector.kafka.KafkaEventProducer;
-import ru.yandex.practicum.collector.mapper.HubEventMapper;
-import ru.yandex.practicum.collector.mapper.SensorEventMapper;
-import ru.yandex.practicum.collector.model.hub.HubEvent;
-import ru.yandex.practicum.collector.model.sensor.SensorEvent;
 import ru.yandex.practicum.kafka.telemetry.event.HubEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.ScenarioAddedEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.ScenarioRemovedEventAvro;
-import ru.yandex.practicum.kafka.telemetry.event.SensorEventAvro;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,21 +14,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 @RequiredArgsConstructor
 public class EventService {
-    private final SensorEventMapper sensorEventMapper;
-    private final HubEventMapper hubEventMapper;
     private final KafkaEventProducer kafkaEventProducer;
     private final ConcurrentHashMap<ScenarioKey, CompletableFuture<Void>> scenarios = new ConcurrentHashMap<>();
 
     private record ScenarioKey(String hubId, String name) {
-    }
-
-    public CompletableFuture<Void> collectSensorEvent(SensorEvent event) {
-        SensorEventAvro avro = sensorEventMapper.toAvro(event);
-        return kafkaEventProducer.sendSensorEvent(avro).thenApply(metadata -> null);
-    }
-
-    public CompletableFuture<Void> collectHubEvent(HubEvent event) {
-        return collectHubEventAvro(hubEventMapper.toAvro(event));
     }
 
     public CompletableFuture<Void> collectHubEventAvro(HubEventAvro event) {
