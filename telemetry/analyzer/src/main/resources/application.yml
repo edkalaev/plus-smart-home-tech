@@ -31,3 +31,16 @@ analyzer:
     topics:
       hubs: telemetry.hubs.v1
       snapshots: telemetry.snapshots.v1
+    consumers:
+      hubs:
+        group-id: ${KAFKA_ANALYZER_HUBS_GROUP_ID:telemetry.analyzer.hubs}
+        enable-auto-commit: false
+        auto-offset-reset: earliest
+        max-poll-records: 10
+        poll-timeout: 500ms
+      snapshots:
+        group-id: ${KAFKA_ANALYZER_SNAPSHOTS_GROUP_ID:telemetry.analyzer.snapshots}
+        enable-auto-commit: false
+        auto-offset-reset: earliest
+        max-poll-records: 10
+        poll-timeout: 500ms
