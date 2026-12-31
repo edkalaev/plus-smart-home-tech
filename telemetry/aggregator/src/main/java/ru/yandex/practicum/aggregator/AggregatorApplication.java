@@ -7,6 +7,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class AggregatorApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(AggregatorApplication.class, args);
+        try (var context = SpringApplication.run(AggregatorApplication.class, args)) {
+            context.getBean(AggregationStarter.class).start();
+        }
     }
 }
