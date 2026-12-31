@@ -15,9 +15,13 @@ import ru.yandex.practicum.collector.model.hub.DeviceRemovedEvent;
 import ru.yandex.practicum.collector.model.hub.ScenarioAddedEvent;
 import ru.yandex.practicum.collector.model.hub.ScenarioRemovedEvent;
 import ru.yandex.practicum.collector.model.sensor.SwitchSensorEvent;
+import ru.yandex.practicum.kafka.telemetry.event.DeviceRemovedEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.HubEventAvro;
+import ru.yandex.practicum.kafka.telemetry.event.ScenarioAddedEventAvro;
+import ru.yandex.practicum.kafka.telemetry.event.ScenarioRemovedEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.SensorEventAvro;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
@@ -90,7 +94,7 @@ class EventServiceTest {
 
     @Test
     void completesHubEventOnlyAfterAcknowledgement() {
-        HubEventAvro avro = new HubEventAvro();
+        HubEventAvro avro = new HubEventAvro("hub-1", hub.getTimestamp(), new DeviceRemovedEventAvro("device"));
         CompletableFuture<RecordMetadata> send = new CompletableFuture<>();
         when(hubMapper.toAvro(hub)).thenReturn(avro);
         when(producer.sendHubEvent(avro)).thenReturn(send);
@@ -108,7 +112,7 @@ class EventServiceTest {
 
     @Test
     void propagatesHubSendFailure() {
-        HubEventAvro avro = new HubEventAvro();
+        HubEventAvro avro = new HubEventAvro("hub-1", hub.getTimestamp(), new DeviceRemovedEventAvro("device"));
         TimeoutException failure = new TimeoutException("timeout");
         when(hubMapper.toAvro(hub)).thenReturn(avro);
         when(producer.sendHubEvent(avro)).thenReturn(CompletableFuture.failedFuture(failure));
@@ -131,7 +135,8 @@ class EventServiceTest {
     @Test
     void onlyOneConcurrentAdditionReachesProducer() {
         ScenarioAddedEvent add = addition();
-        HubEventAvro avro = new HubEventAvro();
+        HubEventAvro avro = new HubEventAvro(add.getHubId(), add.getTimestamp(),
+                new ScenarioAddedEventAvro(add.getName(), List.of(), List.of()));
         CompletableFuture<RecordMetadata> send = new CompletableFuture<>();
         when(hubMapper.toAvro(add)).thenReturn(avro);
         when(producer.sendHubEvent(avro)).thenReturn(send);
@@ -157,7 +162,8 @@ class EventServiceTest {
     @Test
     void retriesAfterSynchronousMapperAndProducerFailures() {
         ScenarioAddedEvent add = addition();
-        HubEventAvro avro = new HubEventAvro();
+        HubEventAvro avro = new HubEventAvro(add.getHubId(), add.getTimestamp(),
+                new ScenarioAddedEventAvro(add.getName(), List.of(), List.of()));
         IllegalArgumentException mappingFailure = new IllegalArgumentException();
         TimeoutException sendFailure = new TimeoutException("timeout");
         when(hubMapper.toAvro(add)).thenThrow(mappingFailure).thenReturn(avro);
@@ -175,8 +181,10 @@ class EventServiceTest {
         ScenarioRemovedEvent remove = new ScenarioRemovedEvent();
         remove.setHubId(add.getHubId());
         remove.setName(add.getName());
-        HubEventAvro added = new HubEventAvro();
-        HubEventAvro removed = new HubEventAvro();
+        HubEventAvro added = new HubEventAvro(add.getHubId(), add.getTimestamp(),
+                new ScenarioAddedEventAvro(add.getName(), List.of(), List.of()));
+        HubEventAvro removed = new HubEventAvro(remove.getHubId(), remove.getTimestamp(),
+                new ScenarioRemovedEventAvro(remove.getName()));
         CompletableFuture<RecordMetadata> adding = new CompletableFuture<>();
         CompletableFuture<RecordMetadata> removing = new CompletableFuture<>();
         CompletableFuture<RecordMetadata> lateRemoval = new CompletableFuture<>();
