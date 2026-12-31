@@ -26,6 +26,12 @@ public class ScenarioDeletionService {
             return;
         }
 
+        clearConfiguration(scenarioIds);
+        scenarios.deleteByIds(scenarioIds);
+    }
+
+    @Transactional
+    void clearConfiguration(List<Long> scenarioIds) {
         List<Long> conditionIds = scenarioConditions.findConditionIds(scenarioIds);
         List<Long> actionIds = scenarioActions.findActionIds(scenarioIds);
         scenarioConditions.deleteByScenarioIds(scenarioIds);
@@ -37,6 +43,5 @@ public class ScenarioDeletionService {
         if (!actionIds.isEmpty()) {
             actions.deleteUnusedByIds(actionIds);
         }
-        scenarios.deleteByIds(scenarioIds);
     }
 }

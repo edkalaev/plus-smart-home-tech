@@ -1,6 +1,7 @@
 package ru.yandex.practicum.analyzer.repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,6 +12,8 @@ import ru.yandex.practicum.analyzer.model.Sensor;
 public interface SensorRepository extends JpaRepository<Sensor, String> {
 
     boolean existsByIdInAndHubId(Collection<String> ids, String hubId);
+
+    List<Sensor> findAllByIdInAndHubId(Collection<String> ids, String hubId);
 
     Optional<Sensor> findByIdAndHubId(String id, String hubId);
 
