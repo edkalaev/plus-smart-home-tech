@@ -8,3 +8,12 @@ aggregator:
     topics:
       sensors: telemetry.sensors.v1
       snapshots: telemetry.snapshots.v1
+    consumer:
+      group-id: ${KAFKA_AGGREGATOR_GROUP_ID:telemetry.aggregator}
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 100
+      poll-timeout: 500ms
+    producer:
+      acks: all
+      enable-idempotence: true
