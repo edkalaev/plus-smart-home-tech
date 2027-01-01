@@ -11,6 +11,22 @@ public interface ScenarioRepository extends JpaRepository<Scenario, Long> {
 
     List<Scenario> findByHubId(String hubId);
 
+    @Query("""
+            select s from Scenario s
+            left join fetch s.conditions c
+            left join fetch c.condition
+            where s.hubId = :hubId
+            """)
+    List<Scenario> findWithConditionsByHubId(String hubId);
+
+    @Query("""
+            select s from Scenario s
+            left join fetch s.actions a
+            left join fetch a.action
+            where s.id in :scenarioIds
+            """)
+    List<Scenario> findWithActionsByIdIn(List<Long> scenarioIds);
+
     Optional<Scenario> findByHubIdAndName(String hubId, String name);
 
     @Query("""
