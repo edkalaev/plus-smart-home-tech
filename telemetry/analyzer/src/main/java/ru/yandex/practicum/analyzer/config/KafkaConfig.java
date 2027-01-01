@@ -53,6 +53,7 @@ public class KafkaConfig {
                 ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, consumer.enableAutoCommit(),
                 ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, consumer.autoOffsetReset(),
                 ConsumerConfig.MAX_POLL_RECORDS_CONFIG, consumer.maxPollRecords(),
+                ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, consumer.maxPollIntervalMs(),
                 ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
                 ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, valueDeserializer
         );

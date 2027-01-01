@@ -50,17 +50,19 @@ class KafkaConfigTest {
 
             for (var settings : List.of(hubs, snapshots)) {
                 assertThat(settings)
-                        .hasSize(7)
+                        .hasSize(8)
                         .containsEntry(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092")
                         .containsEntry(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false)
                         .containsEntry(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
-                        .containsEntry(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 10)
+                        .containsEntry(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 300000)
                         .containsEntry(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
             }
             assertThat(hubs)
+                    .containsEntry(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 10)
                     .containsEntry(ConsumerConfig.GROUP_ID_CONFIG, "telemetry.analyzer.hubs")
                     .containsEntry(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, HubEventDeserializer.class);
             assertThat(snapshots)
+                    .containsEntry(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 1)
                     .containsEntry(ConsumerConfig.GROUP_ID_CONFIG, "telemetry.analyzer.snapshots")
                     .containsEntry(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, SensorsSnapshotDeserializer.class);
         });
@@ -78,6 +80,7 @@ class KafkaConfigTest {
                 "analyzer.kafka.consumers.hubs.poll-timeout=2s",
                 "analyzer.kafka.consumers.snapshots.auto-offset-reset=none",
                 "analyzer.kafka.consumers.snapshots.max-poll-records=5",
+                "analyzer.kafka.consumers.snapshots.max-poll-interval-ms=600000",
                 "analyzer.kafka.consumers.snapshots.poll-timeout=250ms"
         ).run(context -> {
             var properties = context.getBean(AnalyzerKafkaProperties.class);
@@ -95,7 +98,8 @@ class KafkaConfigTest {
                     .containsEntry(ConsumerConfig.GROUP_ID_CONFIG, "other-snapshots")
                     .containsEntry(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false)
                     .containsEntry(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "none")
-                    .containsEntry(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 5);
+                    .containsEntry(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 5)
+                    .containsEntry(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 600000);
         });
     }
 

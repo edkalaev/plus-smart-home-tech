@@ -26,6 +26,7 @@ public record AnalyzerKafkaProperties(
             boolean enableAutoCommit,
             String autoOffsetReset,
             int maxPollRecords,
+            int maxPollIntervalMs,
             Duration pollTimeout
     ) {
     }
