@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,10 +38,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -61,6 +66,10 @@ class SnapshotPostgresTest {
     private SensorService sensorService;
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+    @Autowired
+    private ScenarioCommandService commands;
+    @SpyBean
+    private ScenarioEvaluator evaluator;
     @MockBean
     private HubRouterClient client;
 
@@ -118,6 +127,32 @@ class SnapshotPostgresTest {
                         tuple("morning", fan, ActionType.SET_VALUE, 0),
                         tuple("evening", heater, ActionType.ACTIVATE, null),
                         tuple("evening", fan, ActionType.SET_VALUE, 0));
+    }
+
+    @Test
+    void readsActionsFromSameSnapshotWhenScenarioChangesAfterConditionCheck() {
+        var initial = snapshot(20);
+        doAnswer(invocation -> {
+            boolean matches = (boolean) invocation.callRealMethod();
+            assertThat(matches).isTrue();
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            // Commit a lower temperature limit and swapped targets before the actions query.
+            CompletableFuture.runAsync(() -> addScenario(hub, "morning", thermometer, fan, heater, 18))
+                    .get(10, TimeUnit.SECONDS);
+            return matches;
+        }).when(evaluator).matches(argThat(scenario -> "morning".equals(scenario.getName())), same(initial));
+
+        assertThat(commands.findCommands(initial))
+                .filteredOn(command -> "morning".equals(command.scenarioName()))
+                .extracting(DeviceCommand::sensorId, DeviceCommand::type)
+                .containsExactlyInAnyOrder(tuple(heater, ActionType.ACTIVATE), tuple(fan, ActionType.SET_VALUE));
+
+        assertThat(commands.findCommands(snapshot(20))).extracting(DeviceCommand::scenarioName)
+                .doesNotContain("morning");
+        assertThat(commands.findCommands(snapshot(15)))
+                .filteredOn(command -> "morning".equals(command.scenarioName()))
+                .extracting(DeviceCommand::sensorId, DeviceCommand::type)
+                .containsExactlyInAnyOrder(tuple(fan, ActionType.ACTIVATE), tuple(heater, ActionType.SET_VALUE));
     }
 
     @Test

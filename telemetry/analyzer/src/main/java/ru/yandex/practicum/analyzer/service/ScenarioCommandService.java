@@ -2,6 +2,7 @@ package ru.yandex.practicum.analyzer.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.yandex.practicum.analyzer.dto.DeviceCommand;
 import ru.yandex.practicum.analyzer.model.Action;
@@ -20,7 +21,10 @@ public class ScenarioCommandService {
     private final ScenarioRepository scenarios;
     private final ScenarioEvaluator evaluator;
 
-    @Transactional(readOnly = true)
+    @Transactional(
+            readOnly = true,
+            isolation = Isolation.REPEATABLE_READ
+    )
     public List<DeviceCommand> findCommands(SensorsSnapshotAvro snapshot) {
         List<Long> matchingIds = scenarios.findWithConditionsByHubId(snapshot.getHubId()).stream()
                 .filter(scenario -> evaluator.matches(scenario, snapshot))
