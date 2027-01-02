@@ -1,7 +1,6 @@
 package ru.yandex.practicum.analyzer.service;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.yandex.practicum.analyzer.model.Action;
@@ -33,7 +32,6 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class ScenarioService {
     private final SensorRepository sensors;
     private final ScenarioRepository scenarios;
@@ -88,15 +86,17 @@ public class ScenarioService {
         }
 
         Map<String, Sensor> devices = new HashMap<>();
-        for (Sensor sensor : sensors.findAllByIdInAndHubId(ids, hubId)) {
+        for (Sensor sensor : sensors.findAllById(ids)) {
+            if (!hubId.equals(sensor.getHubId())) {
+                throw new ScenarioSensorException(ScenarioSensorException.Reason.FOREIGN_HUB,
+                        hubId, event.getName(), sensor.getId());
+            }
             devices.put(sensor.getId(), sensor);
         }
         ids.removeAll(devices.keySet());
         if (!ids.isEmpty()) {
-            String message = "Rejected scenario %s: sensors %s not found in hub %s"
-                    .formatted(event.getName(), ids, hubId);
-            log.warn(message);
-            throw new IllegalArgumentException(message);
+            throw new ScenarioSensorException(ScenarioSensorException.Reason.MISSING,
+                    hubId, event.getName(), ids.iterator().next());
         }
         return devices;
     }

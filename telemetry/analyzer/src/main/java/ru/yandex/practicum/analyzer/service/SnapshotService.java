@@ -17,4 +17,8 @@ public class SnapshotService {
             hubRouterClient.sendAction(command);
         }
     }
+
+    public void stopRetries() {
+        hubRouterClient.stopRetries();
+    }
 }

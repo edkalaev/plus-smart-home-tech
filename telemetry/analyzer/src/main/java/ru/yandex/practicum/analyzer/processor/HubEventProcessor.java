@@ -1,5 +1,6 @@
 package ru.yandex.practicum.analyzer.processor;
 
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ import ru.yandex.practicum.kafka.telemetry.event.HubEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.ScenarioAddedEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.ScenarioRemovedEventAvro;
 
+@Slf4j
 @Component
 public class HubEventProcessor extends KafkaProcessor<HubEventAvro> implements Runnable {
     private final SensorService sensors;
@@ -32,12 +34,20 @@ public class HubEventProcessor extends KafkaProcessor<HubEventAvro> implements R
     @Override
     protected void process(HubEventAvro event) {
         String hub = event.getHubId();
-        switch (event.getPayload()) {
+        Object payload = event.getPayload();
+        switch (payload) {
             case DeviceAddedEventAvro added -> sensors.addSensor(hub, added);
             case DeviceRemovedEventAvro removed -> sensors.removeSensor(hub, removed);
-            case ScenarioAddedEventAvro added -> scenarios.addScenario(hub, added);
+            case ScenarioAddedEventAvro added -> {
+                log.debug("Saving scenario hubId={} scenarioName={} eventTimestamp={}",
+                        hub, added.getName(), event.getTimestamp());
+                scenarios.addScenario(hub, added);
+                log.debug("Scenario committed hubId={} scenarioName={} eventTimestamp={}",
+                        hub, added.getName(), event.getTimestamp());
+            }
             case ScenarioRemovedEventAvro removed -> scenarios.removeScenario(hub, removed);
-            default -> throw new IllegalArgumentException("Unsupported hub event");
+            case null, default -> throw new IllegalArgumentException("Unsupported hub event payload: "
+                    + (payload == null ? "null" : payload.getClass().getName()));
         }
     }
 }

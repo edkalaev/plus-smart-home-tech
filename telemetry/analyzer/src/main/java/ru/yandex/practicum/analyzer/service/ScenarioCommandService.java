@@ -1,6 +1,7 @@
 package ru.yandex.practicum.analyzer.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ScenarioCommandService {
@@ -26,11 +28,19 @@ public class ScenarioCommandService {
             isolation = Isolation.REPEATABLE_READ
     )
     public List<DeviceCommand> findCommands(SensorsSnapshotAvro snapshot) {
-        List<Long> matchingIds = scenarios.findWithConditionsByHubId(snapshot.getHubId()).stream()
+        log.debug("Loading scenarios hubId={} snapshotTimestamp={}", snapshot.getHubId(), snapshot.getTimestamp());
+        List<Scenario> loaded = scenarios.findWithConditionsByHubId(snapshot.getHubId());
+        if (log.isDebugEnabled()) {
+            log.debug("Loaded scenarios hubId={} count={} names={}", snapshot.getHubId(), loaded.size(),
+                    loaded.stream().map(Scenario::getName).toList());
+        }
+        List<Long> matchingIds = loaded.stream()
                 .filter(scenario -> evaluator.matches(scenario, snapshot))
                 .map(Scenario::getId)
                 .toList();
         if (matchingIds.isEmpty()) {
+            log.debug("Evaluated snapshot hubId={} snapshotTimestamp={} matched=0 commands=0",
+                    snapshot.getHubId(), snapshot.getTimestamp());
             return List.of();
         }
 
@@ -44,6 +54,8 @@ public class ScenarioCommandService {
                         action.getType(), action.getValue(), timestamp));
             }
         }
+        log.debug("Evaluated snapshot hubId={} snapshotTimestamp={} matched={} commands={}",
+                snapshot.getHubId(), snapshot.getTimestamp(), matchingIds.size(), commands.size());
         return commands;
     }
 }

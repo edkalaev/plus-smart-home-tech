@@ -159,7 +159,10 @@ class ScenarioServiceTest {
                 event(name, otherId, 2).getActions());
 
         assertThatThrownBy(() -> service.addScenario(hub, invalid))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(hub).hasMessageContaining(otherId);
+                .isInstanceOfSatisfying(ScenarioSensorException.class, exception ->
+                        assertThat(exception.reason()).isEqualTo(foreign
+                                ? ScenarioSensorException.Reason.FOREIGN_HUB : ScenarioSensorException.Reason.MISSING))
+                .hasMessageContaining(hub).hasMessageContaining(otherId);
         flushAndClear();
 
         assertThat(scenarios.findByHubId(hub)).isEmpty();

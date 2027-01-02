@@ -25,4 +25,10 @@ public class SnapshotProcessor extends KafkaProcessor<SensorsSnapshotAvro> {
     protected void process(SensorsSnapshotAvro snapshot) {
         snapshots.process(snapshot);
     }
+
+    @Override
+    public void stop() {
+        super.stop();
+        snapshots.stopRetries();
+    }
 }
