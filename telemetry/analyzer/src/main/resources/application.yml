@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: analyzer
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/telemetry_analyzer}
+    username: ${SPRING_DATASOURCE_USERNAME:dbuser}
+    password: ${SPRING_DATASOURCE_PASSWORD:12345}
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+
+grpc:
+  client:
+    hub-router:
+      address: 'static://localhost:59090'
+      enableKeepAlive: true
+      keepAliveWithoutCalls: true
+      negotiationType: plaintext
+
+analyzer:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    topics:
+      hubs: telemetry.hubs.v1
+      snapshots: telemetry.snapshots.v1
+    consumers:
+      hubs:
+        group-id: ${KAFKA_ANALYZER_HUBS_GROUP_ID:telemetry.analyzer.hubs}
+        enable-auto-commit: false
+        auto-offset-reset: earliest
+        max-poll-records: 10
+        max-poll-interval-ms: 300000
+        poll-timeout: 500ms
+      snapshots:
+        group-id: ${KAFKA_ANALYZER_SNAPSHOTS_GROUP_ID:telemetry.analyzer.snapshots}
+        enable-auto-commit: false
+        auto-offset-reset: earliest
+        max-poll-records: 1
+        max-poll-interval-ms: 300000
+        poll-timeout: 500ms
